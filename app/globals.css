@@ -1,0 +1,58 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: light;
+}
+
+html {
+  min-height: 100%;
+  background: #f6f4ee;
+}
+
+body {
+  min-height: 100%;
+  color: #17211b;
+  background:
+    linear-gradient(180deg, rgba(47, 125, 70, 0.08), rgba(246, 244, 238, 0) 280px),
+    #f6f4ee;
+}
+
+@layer components {
+  .page-shell {
+    @apply mx-auto w-full max-w-6xl px-4 py-5 sm:px-6 lg:px-8;
+  }
+
+  .card {
+    @apply rounded-lg border border-line bg-white p-4 shadow-soft;
+  }
+
+  .label {
+    @apply text-sm font-medium text-ink/75;
+  }
+
+  .input {
+    @apply w-full rounded-md border border-line bg-white px-3 py-2 text-base outline-none ring-grass/20 transition focus:border-grass focus:ring-4 disabled:bg-ink/5;
+  }
+
+  .button {
+    @apply inline-flex min-h-10 items-center justify-center rounded-md bg-grass px-4 py-2 text-sm font-semibold text-white transition hover:bg-fjord focus:outline-none focus:ring-4 focus:ring-grass/25 disabled:cursor-not-allowed disabled:bg-ink/30;
+  }
+
+  .button-secondary {
+    @apply inline-flex min-h-10 items-center justify-center rounded-md border border-line bg-white px-4 py-2 text-sm font-semibold text-ink transition hover:border-grass hover:text-grass focus:outline-none focus:ring-4 focus:ring-grass/20;
+  }
+
+  .button-danger {
+    @apply inline-flex min-h-10 items-center justify-center rounded-md bg-brick px-4 py-2 text-sm font-semibold text-white transition hover:bg-brick/90 focus:outline-none focus:ring-4 focus:ring-brick/25;
+  }
+
+  .table-head {
+    @apply bg-ink text-left text-xs uppercase tracking-wide text-white;
+  }
+
+  .table-cell {
+    @apply border-b border-line px-3 py-3 text-sm;
+  }
+}
