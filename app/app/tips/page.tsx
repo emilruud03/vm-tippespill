@@ -30,9 +30,9 @@ export default async function TipsPage({ searchParams }: PageProps) {
   return (
     <main className="page-shell grid gap-6">
       <section>
-        <p className="text-sm font-semibold uppercase tracking-wide text-grass">Dine tips</p>
+        <p className="text-sm font-semibold uppercase tracking-wide text-grass">Din tipping</p>
         <h1 className="mt-1 text-3xl font-bold">Personlig tippeoversikt</h1>
-        <p className="mt-2 text-ink/70">Du kan lagre og endre tips frem til fristen før kampstart.</p>
+        <p className="mt-2 text-ink/70">Du kan lagre og endre tipping frem til fristen før kampstart.</p>
       </section>
 
       {params?.error ? (

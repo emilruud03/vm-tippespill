@@ -157,7 +157,7 @@ export function scorePrediction(
     }
 
     return {
-      points: isExactScore ? 2 : 1,
+      points: isExactScore ? 3 : 1,
       isExactScore,
       isCorrectOutcome: true,
       explanation: isExactScore ? "Riktig lag videre og eksakt score" : "Riktig lag videre"
@@ -170,7 +170,7 @@ export function scorePrediction(
 
   if (isExactScore) {
     return {
-      points: 2,
+      points: 3,
       isExactScore: true,
       isCorrectOutcome: true,
       explanation: "Eksakt resultat"

@@ -313,6 +313,7 @@ returns void
 language plpgsql
 security definer
 set search_path = public
+set row_security = off
 as $$
 begin
   if not is_admin() then
@@ -341,11 +342,11 @@ begin
           when p.predicted_advancing_team is null
             or lower(p.predicted_advancing_team) <> lower(m.advancing_team) then 0
           when p.predicted_home_score = m.home_score
-            and p.predicted_away_score = m.away_score then 2
+            and p.predicted_away_score = m.away_score then 3
           else 1
         end
       when p.predicted_home_score = m.home_score
-        and p.predicted_away_score = m.away_score then 2
+        and p.predicted_away_score = m.away_score then 3
       when p.predicted_outcome =
         case
           when m.home_score > m.away_score then 'H'

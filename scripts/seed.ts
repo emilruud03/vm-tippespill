@@ -1,6 +1,8 @@
 import dotenv from "dotenv";
 import { createClient } from "@supabase/supabase-js";
 import { seedUsers } from "../lib/seed-data";
+import { matchesData } from "../lib/matches-data";
+import { predictionsData } from "../lib/predictions-data";
 import { execSync } from "child_process";
 import * as fs from "fs";
 import * as path from "path";
@@ -205,6 +207,181 @@ async function main() {
     if (settingsError) {
       throw settingsError;
     }
+  }
+
+  // Insert matches
+  console.log("◇ Clearing old matches and inserting new ones...");
+  
+  // Delete all existing matches
+  const { error: deleteError } = await supabase.from("matches").delete().neq("id", "00000000-0000-0000-0000-000000000000");
+  
+  if (deleteError) {
+    console.warn(`Warning: Could not delete old matches: ${deleteError.message}`);
+  }
+
+  for (const match of matchesData) {
+    const { error: matchError } = await supabase.from("matches").insert({
+      home_team: match.home_team,
+      away_team: match.away_team,
+      kickoff_at: match.kickoff_at,
+      stage: match.stage,
+      notes: match.stadium,
+      status: match.home_score !== undefined && match.away_score !== undefined ? "finished" : "scheduled",
+      home_score: match.home_score,
+      away_score: match.away_score
+    });
+
+    if (matchError) {
+      console.warn(`Warning: Could not insert match ${match.home_team} vs ${match.away_team}: ${matchError.message}`);
+    }
+  }
+  console.log("✓ Matches inserted and participants synchronized");
+
+  // Insert predictions
+  console.log("◇ Inserting predictions...");
+  
+  for (const prediction of predictionsData) {
+    // Get user ID from login name
+    const { data: profileData, error: profileError } = await supabase
+      .from("profiles")
+      .select("id")
+      .eq("login_name", prediction.loginName)
+      .single();
+
+    if (profileError || !profileData) {
+      console.warn(`Warning: Could not find user ${prediction.loginName}`);
+      continue;
+    }
+
+    const userId = profileData.id;
+
+    // Get match ID from home_team and away_team
+    const { data: matchData, error: matchError } = await supabase
+      .from("matches")
+      .select("id")
+      .eq("home_team", prediction.homeTeam)
+      .eq("away_team", prediction.awayTeam)
+      .single();
+
+    if (matchError || !matchData) {
+      console.warn(`Warning: Could not find match ${prediction.homeTeam} vs ${prediction.awayTeam}`);
+      continue;
+    }
+
+    const matchId = matchData.id;
+
+    // Insert or update prediction
+    const { error: predictionError } = await supabase.from("predictions").upsert(
+      {
+        user_id: userId,
+        match_id: matchId,
+        predicted_home_score: prediction.predictedHomeScore,
+        predicted_away_score: prediction.predictedAwayScore
+      },
+      { onConflict: "user_id,match_id" }
+    );
+
+    if (predictionError) {
+      console.warn(`Warning: Could not insert prediction for ${prediction.displayName}: ${predictionError.message}`);
+    }
+  }
+  console.log("✓ Predictions inserted");
+
+  // Calculate scores manually since RPC has RLS issues
+  console.log("◇ Calculating scores...");
+  
+  try {
+    // Clear existing scores
+    const { error: clearError } = await supabase
+      .from("prediction_scores")
+      .delete()
+      .neq("id", "00000000-0000-0000-0000-000000000000");
+    
+    if (clearError) {
+      console.warn(`Warning: Could not clear old scores: ${clearError.message}`);
+    }
+
+    // Get all finished matches with scores
+    const { data: finishedMatches, error: matchesError } = await supabase
+      .from("matches")
+      .select("*")
+      .eq("status", "finished")
+      .not("home_score", "is", null)
+      .not("away_score", "is", null);
+    
+    if (matchesError) {
+      throw matchesError;
+    }
+
+    // Get all predictions
+    const { data: allPredictions, error: predictionsError } = await supabase
+      .from("predictions")
+      .select("*");
+    
+    if (predictionsError) {
+      throw predictionsError;
+    }
+
+    // Calculate and insert scores for each prediction
+    const scoresToInsert: any[] = [];
+    
+    for (const prediction of allPredictions || []) {
+      const match = (finishedMatches || []).find(m => m.id === prediction.match_id);
+      if (!match) continue;
+
+      const exactScore = 
+        prediction.predicted_home_score === match.home_score &&
+        prediction.predicted_away_score === match.away_score;
+      
+      const predictedOutcome = 
+        prediction.predicted_home_score > prediction.predicted_away_score ? 'H' :
+        prediction.predicted_home_score < prediction.predicted_away_score ? 'B' : 'U';
+      
+      const actualOutcome =
+        match.home_score > match.away_score ? 'H' :
+        match.home_score < match.away_score ? 'B' : 'U';
+
+      const correctOutcome = predictedOutcome === actualOutcome;
+      
+      const isNorwayMatch = match.home_team.toLowerCase() === 'norge' || match.away_team.toLowerCase() === 'norge';
+      
+      let points = 0;
+      let explanation = 'Feil tips';
+      
+      if (exactScore) {
+        points = 3;
+        explanation = 'Eksakt resultat';
+      } else if (correctOutcome) {
+        points = 1;
+        explanation = 'Riktig utfall';
+      }
+
+      scoresToInsert.push({
+        prediction_id: prediction.id,
+        user_id: prediction.user_id,
+        match_id: prediction.match_id,
+        points,
+        is_exact_score: exactScore,
+        is_correct_outcome: correctOutcome,
+        is_norway_match: isNorwayMatch,
+        explanation
+      });
+    }
+
+    // Insert all scores
+    if (scoresToInsert.length > 0) {
+      const { error: insertError } = await supabase
+        .from("prediction_scores")
+        .insert(scoresToInsert);
+      
+      if (insertError) {
+        console.warn(`Warning: Could not insert scores: ${insertError.message}`);
+      }
+    }
+
+    console.log("✓ Scores calculated");
+  } catch (error) {
+    console.warn(`Warning: Error during score calculation: ${(error as any).message}`);
   }
 
   console.log("Seed ferdig.");

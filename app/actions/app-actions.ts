@@ -272,13 +272,193 @@ export async function recalculateScoresAction() {
   const { error } = await supabase.rpc("recalculate_scores");
 
   if (error) {
-    redirect(`/admin?error=${encodeURIComponent(error.message)}`);
+    const message = error.message ?? "";
+
+    if (message.toLowerCase().includes("delete requires a where clause")) {
+      const fallbackError = await recalculateScoresManually();
+
+      if (fallbackError) {
+        redirect(`/admin?error=${encodeURIComponent(fallbackError)}`);
+      }
+    } else {
+      redirect(`/admin?error=${encodeURIComponent(error.message)}`);
+    }
   }
 
   revalidatePath("/admin");
   revalidatePath("/app");
   revalidatePath("/app/leaderboard");
   redirect("/admin?ok=scores");
+}
+
+async function recalculateScoresManually(): Promise<string | null> {
+  const { supabase } = await requireAdminProfile();
+
+  const clearPredictionScores = await supabase
+    .from("prediction_scores")
+    .delete()
+    .neq("id", "00000000-0000-0000-0000-000000000000");
+
+  if (clearPredictionScores.error) {
+    return clearPredictionScores.error.message;
+  }
+
+  const clearBonusScores = await supabase
+    .from("bonus_scores")
+    .delete()
+    .neq("id", "00000000-0000-0000-0000-000000000000");
+
+  if (clearBonusScores.error) {
+    return clearBonusScores.error.message;
+  }
+
+  const [{ data: matches, error: matchesError }, { data: predictions, error: predictionsError }] =
+    await Promise.all([
+      supabase
+        .from("matches")
+        .select("id,home_team,away_team,home_score,away_score,advancing_team,status")
+        .eq("status", "finished")
+        .not("home_score", "is", null)
+        .not("away_score", "is", null),
+      supabase
+        .from("predictions")
+        .select(
+          "id,user_id,match_id,predicted_home_score,predicted_away_score,predicted_outcome,predicted_advancing_team"
+        )
+    ]);
+
+  if (matchesError) {
+    return matchesError.message;
+  }
+
+  if (predictionsError) {
+    return predictionsError.message;
+  }
+
+  const matchById = new Map((matches ?? []).map((match) => [match.id, match]));
+  const predictionScoreRows: Record<string, unknown>[] = [];
+
+  for (const prediction of predictions ?? []) {
+    const match = matchById.get(prediction.match_id);
+
+    if (!match) {
+      continue;
+    }
+
+    const isExactScore =
+      prediction.predicted_home_score === match.home_score &&
+      prediction.predicted_away_score === match.away_score;
+    const isNorwayMatch =
+      match.home_team.toLowerCase() === "norge" || match.away_team.toLowerCase() === "norge";
+
+    let points = 0;
+    let isCorrectOutcome = false;
+    let explanation = "Feil tips";
+
+    if (match.advancing_team) {
+      const hasCorrectAdvancingTeam =
+        prediction.predicted_advancing_team != null &&
+        prediction.predicted_advancing_team.toLowerCase() === match.advancing_team.toLowerCase();
+
+      if (hasCorrectAdvancingTeam) {
+        isCorrectOutcome = true;
+        points = isExactScore ? 3 : 1;
+        explanation = isExactScore ? "Riktig lag videre og eksakt score" : "Riktig lag videre";
+      } else {
+        explanation = "Feil lag videre";
+      }
+    } else {
+      const actualOutcome = deriveOutcome(match.home_score ?? 0, match.away_score ?? 0);
+      isCorrectOutcome = prediction.predicted_outcome === actualOutcome;
+
+      if (isExactScore) {
+        points = 3;
+        explanation = "Eksakt resultat";
+      } else if (isCorrectOutcome) {
+        points = 1;
+        explanation = "Riktig utfall";
+      }
+    }
+
+    predictionScoreRows.push({
+      prediction_id: prediction.id,
+      user_id: prediction.user_id,
+      match_id: prediction.match_id,
+      points,
+      is_exact_score: isExactScore,
+      is_correct_outcome: isCorrectOutcome,
+      is_norway_match: isNorwayMatch,
+      explanation
+    });
+  }
+
+  if (predictionScoreRows.length > 0) {
+    const { error: insertPredictionScoresError } = await supabase
+      .from("prediction_scores")
+      .insert(predictionScoreRows);
+
+    if (insertPredictionScoresError) {
+      return insertPredictionScoresError.message;
+    }
+  }
+
+  const [{ data: participants, error: participantsError }, { data: settingsRows, error: settingsError }] =
+    await Promise.all([
+      supabase.from("participants").select("user_id,champion_prediction,norway_stage_prediction"),
+      supabase.from("settings").select("actual_norway_stage,actual_champion_team").order("updated_at", { ascending: false }).limit(1)
+    ]);
+
+  if (participantsError) {
+    return participantsError.message;
+  }
+
+  if (settingsError) {
+    return settingsError.message;
+  }
+
+  const settings = settingsRows?.[0];
+  const bonusRows: Record<string, unknown>[] = [];
+
+  for (const participant of participants ?? []) {
+    if (settings?.actual_norway_stage) {
+      const norwayStagePoints =
+        participant.norway_stage_prediction &&
+        participant.norway_stage_prediction.toLowerCase() === settings.actual_norway_stage.toLowerCase()
+          ? 3
+          : 0;
+
+      bonusRows.push({
+        user_id: participant.user_id,
+        bonus_type: "norway_stage",
+        points: norwayStagePoints,
+        explanation: "Hvor langt Norge kommer"
+      });
+    }
+
+    if (settings?.actual_champion_team) {
+      const championPoints =
+        participant.champion_prediction.toLowerCase() === settings.actual_champion_team.toLowerCase()
+          ? 5
+          : 0;
+
+      bonusRows.push({
+        user_id: participant.user_id,
+        bonus_type: "champion",
+        points: championPoints,
+        explanation: "VM-vinner"
+      });
+    }
+  }
+
+  if (bonusRows.length > 0) {
+    const { error: insertBonusError } = await supabase.from("bonus_scores").insert(bonusRows);
+
+    if (insertBonusError) {
+      return insertBonusError.message;
+    }
+  }
+
+  return null;
 }
 
 export async function adminResetPasswordAction(formData: FormData) {

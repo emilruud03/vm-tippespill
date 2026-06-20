@@ -63,7 +63,7 @@ export function PredictionForm({
       </div>
 
       <button className="button" disabled={locked}>
-        {locked ? "Låst" : "Lagre tips"}
+        {locked ? "Låst" : "Lagre tipping"}
       </button>
     </form>
   );

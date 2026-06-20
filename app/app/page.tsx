@@ -54,19 +54,19 @@ export default async function AppDashboardPage() {
       <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Metric label="Kamper du kan tippe på" value={eligibleMatches.length} />
         <Metric label="Kamper du har tippet på" value={userPredictions.length} />
-        <Metric label="Åpne tips" value={editableMatches.length} />
-        <Metric label="Låste tips" value={lockedMatches.length} />
+        <Metric label="Åpen tipping" value={editableMatches.length} />
+        <Metric label="Låst tipping" value={lockedMatches.length} />
         <Metric label="Poeng" value={points.totalPoints} />
         <Metric label="Kamppoeng" value={points.matchPoints} />
         <Metric label="Bonuspoeng" value={points.bonusPoints} />
-        <Metric label="Uten tips" value={eligibleMatches.length - userPredictions.length} />
+        <Metric label="Uten tipping" value={eligibleMatches.length - userPredictions.length} />
       </section>
 
       <section className="card grid gap-3">
         <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
           <h2 className="text-xl font-bold">Neste kamp du kan tippe på</h2>
           <Link className="button-secondary" href="/app/tips">
-            Gå til tips
+            Gå til tipping
           </Link>
         </div>
         {nextMatch ? (
@@ -88,8 +88,8 @@ export default async function AppDashboardPage() {
 
       <section className="grid gap-3 sm:grid-cols-3">
         <Link className="card hover:border-grass" href="/app/tips">
-          <h2 className="font-bold">Tips</h2>
-          <p className="mt-1 text-sm text-ink/70">Dine personlige kamper og lagrede tips.</p>
+          <h2 className="font-bold">Tipping</h2>
+          <p className="mt-1 text-sm text-ink/70">Dine personlige kamper og lagret tipping.</p>
         </Link>
         <Link className="card hover:border-grass" href="/app/kamper">
           <h2 className="font-bold">Kamper</h2>

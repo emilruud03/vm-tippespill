@@ -1,9 +1,10 @@
 import Link from "next/link";
 import clsx from "clsx";
 import { formatDateTime, scoreLabel } from "@/lib/format";
-import { isNorwayMatch } from "@/lib/rules";
+import { isNorwayMatch, matchIsEditable } from "@/lib/rules";
 import { StatusBadge } from "@/components/StatusBadge";
 import { getCompetitionData, requireUserProfile } from "@/lib/data";
+import type { MatchPredictionStatus } from "@/lib/types";
 
 type PageProps = {
   searchParams?: Promise<{ filter?: string }>;
@@ -21,8 +22,10 @@ const filters = [
 export default async function MatchesPage({ searchParams }: PageProps) {
   const params = await searchParams;
   const filter = params?.filter ?? "all";
-  const { profile } = await requireUserProfile();
+  const { profile, supabase } = await requireUserProfile();
   const data = await getCompetitionData();
+  const lockMinutes = data.settings?.prediction_lock_minutes_before_kickoff ?? 60;
+  const now = new Date();
   const participant = data.participants.find((candidate) => candidate.user_id === profile.id);
   const userMatchIds = new Set(
     data.matchParticipants.filter((link) => link.user_id === profile.id).map((link) => link.match_id)
@@ -64,6 +67,38 @@ export default async function MatchesPage({ searchParams }: PageProps) {
     return true;
   });
 
+  const profileNameById = new Map(
+    data.profiles.filter((candidate) => candidate.role === "user").map((candidate) => [candidate.id, candidate.display_name])
+  );
+  const participantsByMatch = new Map<string, string[]>();
+
+  for (const link of data.matchParticipants) {
+    const displayName = profileNameById.get(link.user_id);
+
+    if (!displayName) {
+      continue;
+    }
+
+    const names = participantsByMatch.get(link.match_id) ?? [];
+    names.push(displayName);
+    participantsByMatch.set(link.match_id, names);
+  }
+
+  for (const [matchId, names] of participantsByMatch.entries()) {
+    participantsByMatch.set(matchId, [...new Set(names)].sort((a, b) => a.localeCompare(b, "nb-NO")));
+  }
+
+  const statusByMatchEntries = await Promise.all(
+    matches.map(async (match) => {
+      const { data: statuses } = await supabase.rpc("get_match_prediction_status", {
+        target_match_id: match.id
+      });
+
+      return [match.id, (statuses as MatchPredictionStatus[] | null) ?? []] as const;
+    })
+  );
+  const statusByMatch = new Map(statusByMatchEntries);
+
   return (
     <main className="page-shell grid gap-6">
       <section>
@@ -88,6 +123,13 @@ export default async function MatchesPage({ searchParams }: PageProps) {
         {matches.length === 0 ? <p className="card text-ink/70">Ingen kamper passer filteret.</p> : null}
         {matches.map((match) => {
           const canPredict = userMatchIds.has(match.id);
+          const editable = matchIsEditable(
+            { kickoffAt: new Date(match.kickoff_at), status: match.status },
+            now,
+            lockMinutes
+          );
+          const linkedParticipants = participantsByMatch.get(match.id) ?? [];
+          const statuses = statusByMatch.get(match.id) ?? [];
 
           return (
             <article key={match.id} className="card grid gap-3 lg:grid-cols-[1fr_auto] lg:items-center">
@@ -105,12 +147,46 @@ export default async function MatchesPage({ searchParams }: PageProps) {
                 <p className="text-sm">
                   Resultat: <strong>{scoreLabel(match.home_score, match.away_score)}</strong>
                 </p>
+
+                <details className="rounded-md border border-line bg-ink/[0.02] p-2 text-sm">
+                  <summary className="cursor-pointer list-none font-semibold text-ink/80">
+                    Se deltakere og tipping
+                  </summary>
+                  <div className="mt-2 grid gap-2">
+                    <p className="text-xs text-ink/70">
+                      Tippekamp for: {linkedParticipants.length ? linkedParticipants.join(", ") : "Ingen"}
+                    </p>
+                    <div className="grid gap-1.5">
+                      {statuses.length === 0 ? (
+                        <p className="text-xs text-ink/70">Ingen tilknyttede deltakere.</p>
+                      ) : (
+                        statuses.map((status) => (
+                          <div
+                            key={status.user_id}
+                            className="flex items-center justify-between gap-2 rounded-md border border-line bg-white px-2 py-1.5"
+                          >
+                            <span className="font-semibold">{status.display_name}</span>
+                            <span className="text-right text-xs text-ink/75">
+                              {renderPredictionStatus(match.home_team, match.away_team, status)}
+                            </span>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  </div>
+                </details>
               </div>
               <div className="flex flex-col gap-2 sm:flex-row lg:flex-col">
                 {canPredict ? (
-                  <Link className="button" href={`/app/tips#${match.id}`}>
-                    Tipp på kampen
-                  </Link>
+                  editable ? (
+                    <Link className="button" href={`/app/tips#${match.id}`}>
+                      Tipp på kampen
+                    </Link>
+                  ) : (
+                    <span className="button opacity-60 pointer-events-none" aria-disabled="true">
+                      Tipping låst
+                    </span>
+                  )
                 ) : (
                   <span className="rounded-md bg-ink/5 px-3 py-2 text-sm font-semibold text-ink/70">
                     Ikke en av dine tippekamper
@@ -123,4 +199,22 @@ export default async function MatchesPage({ searchParams }: PageProps) {
       </section>
     </main>
   );
+}
+
+function renderPredictionStatus(
+  homeTeam: string,
+  awayTeam: string,
+  status: MatchPredictionStatus
+) {
+  if (!status.has_predicted) {
+    return "Har ikke tippet";
+  }
+
+  if (!status.prediction_visible) {
+    return "Har tippet";
+  }
+
+  const base = `${homeTeam} ${status.predicted_home_score}-${status.predicted_away_score} ${awayTeam}`;
+
+  return status.predicted_advancing_team ? `${base}, ${status.predicted_advancing_team} videre` : base;
 }

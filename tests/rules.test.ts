@@ -125,8 +125,8 @@ describe("låsing og synlighet", () => {
 });
 
 describe("poeng", () => {
-  it("eksakt resultat gir 2 poeng", () => {
-    expect(scorePrediction({ homeScore: 2, awayScore: 1 }, { homeScore: 2, awayScore: 1 }).points).toBe(2);
+  it("eksakt resultat gir 3 poeng", () => {
+    expect(scorePrediction({ homeScore: 2, awayScore: 1 }, { homeScore: 2, awayScore: 1 }).points).toBe(3);
   });
 
   it("riktig utfall gir 1 poeng", () => {
@@ -146,13 +146,13 @@ describe("poeng", () => {
     ).toBe(1);
   });
 
-  it("riktig lag videre og eksakt score gir 2 poeng", () => {
+  it("riktig lag videre og eksakt score gir 3 poeng", () => {
     expect(
       scorePrediction(
         { homeScore: 1, awayScore: 1, advancingTeam: "Frankrike" },
         { homeScore: 1, awayScore: 1, advancingTeam: "Frankrike" }
       ).points
-    ).toBe(2);
+    ).toBe(3);
   });
 });
 
