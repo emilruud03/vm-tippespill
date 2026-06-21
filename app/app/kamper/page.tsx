@@ -4,13 +4,14 @@ import { formatDateTime, scoreLabel } from "@/lib/format";
 import { isNorwayMatch, matchIsEditable } from "@/lib/rules";
 import { StatusBadge } from "@/components/StatusBadge";
 import { getCompetitionData, requireUserProfile } from "@/lib/data";
-import type { MatchPredictionStatus } from "@/lib/types";
+import { createServiceRoleClient } from "@/lib/supabase/admin";
 
 type PageProps = {
   searchParams?: Promise<{ filter?: string }>;
 };
 
 const filters = [
+  { value: "upcoming", label: "Kommende kamper" },
   { value: "all", label: "Alle kamper" },
   { value: "mine", label: "Mine tippekamper" },
   { value: "norway", label: "Norge" },
@@ -21,8 +22,8 @@ const filters = [
 
 export default async function MatchesPage({ searchParams }: PageProps) {
   const params = await searchParams;
-  const filter = params?.filter ?? "all";
-  const { profile, supabase } = await requireUserProfile();
+  const filter = params?.filter ?? "upcoming";
+  const { profile } = await requireUserProfile();
   const data = await getCompetitionData();
   const lockMinutes = data.settings?.prediction_lock_minutes_before_kickoff ?? 60;
   const now = new Date();
@@ -36,6 +37,10 @@ export default async function MatchesPage({ searchParams }: PageProps) {
       .map((prediction) => prediction.match_id)
   );
   const matches = data.matches.filter((match) => {
+    if (filter === "upcoming") {
+      return match.status !== "finished" && match.status !== "cancelled";
+    }
+
     if (filter === "mine") {
       return userMatchIds.has(match.id);
     }
@@ -88,15 +93,65 @@ export default async function MatchesPage({ searchParams }: PageProps) {
     participantsByMatch.set(matchId, [...new Set(names)].sort((a, b) => a.localeCompare(b, "nb-NO")));
   }
 
-  const statusByMatchEntries = await Promise.all(
-    matches.map(async (match) => {
-      const { data: statuses } = await supabase.rpc("get_match_prediction_status", {
-        target_match_id: match.id
-      });
+  const linksByMatch = new Map<string, string[]>();
 
-      return [match.id, (statuses as MatchPredictionStatus[] | null) ?? []] as const;
-    })
+  for (const link of data.matchParticipants) {
+    const existing = linksByMatch.get(link.match_id) ?? [];
+    existing.push(link.user_id);
+    linksByMatch.set(link.match_id, existing);
+  }
+
+  const serviceRole = createServiceRoleClient();
+  const matchIds = matches.map((match) => match.id);
+  const { data: allPredictions } = matchIds.length
+    ? await serviceRole
+        .from("predictions")
+        .select(
+          "match_id,user_id,predicted_home_score,predicted_away_score,predicted_advancing_team"
+        )
+        .in("match_id", matchIds)
+    : { data: [] };
+  const predictionsByKey = new Map(
+    (allPredictions ?? []).map((prediction) => [
+      `${prediction.match_id}:${prediction.user_id}`,
+      prediction
+    ])
   );
+
+  const statusByMatchEntries = matches.map((match) => {
+      const isNorway = isNorwayMatch({ homeTeam: match.home_team, awayTeam: match.away_team });
+      const visibleForOthers = predictionIsVisible(
+        {
+          kickoffAt: new Date(match.kickoff_at),
+          status: match.status,
+          isNorwayMatch: isNorway
+        },
+        now,
+        lockMinutes
+      );
+      const userIds = [...new Set(linksByMatch.get(match.id) ?? [])];
+      const statuses = userIds
+        .map((userId) => {
+          const prediction = predictionsByKey.get(`${match.id}:${userId}`);
+          const hasPredicted = prediction != null;
+          const canSeePrediction = hasPredicted && (userId === profile.id || visibleForOthers);
+
+          return {
+            user_id: userId,
+            display_name: profileNameById.get(userId) ?? "Ukjent",
+            has_predicted: hasPredicted,
+            prediction_visible: canSeePrediction,
+            predicted_home_score: canSeePrediction ? (prediction?.predicted_home_score ?? null) : null,
+            predicted_away_score: canSeePrediction ? (prediction?.predicted_away_score ?? null) : null,
+            predicted_advancing_team: canSeePrediction
+              ? (prediction?.predicted_advancing_team ?? null)
+              : null
+          };
+        })
+        .sort((a, b) => a.display_name.localeCompare(b.display_name, "nb-NO"));
+
+      return [match.id, statuses] as const;
+    });
   const statusByMatch = new Map(statusByMatchEntries);
 
   return (
@@ -123,6 +178,7 @@ export default async function MatchesPage({ searchParams }: PageProps) {
         {matches.length === 0 ? <p className="card text-ink/70">Ingen kamper passer filteret.</p> : null}
         {matches.map((match) => {
           const canPredict = userMatchIds.has(match.id);
+          const isNorway = isNorwayMatch({ homeTeam: match.home_team, awayTeam: match.away_team });
           const editable = matchIsEditable(
             { kickoffAt: new Date(match.kickoff_at), status: match.status },
             now,
@@ -147,6 +203,11 @@ export default async function MatchesPage({ searchParams }: PageProps) {
                 <p className="text-sm">
                   Resultat: <strong>{scoreLabel(match.home_score, match.away_score)}</strong>
                 </p>
+                {isNorway ? (
+                  <p className="text-xs text-ink/70">
+                    På Norge-kamper vises andres tips 1 time før kampstart.
+                  </p>
+                ) : null}
 
                 <details className="rounded-md border border-line bg-ink/[0.02] p-2 text-sm">
                   <summary className="cursor-pointer list-none font-semibold text-ink/80">
@@ -204,7 +265,13 @@ export default async function MatchesPage({ searchParams }: PageProps) {
 function renderPredictionStatus(
   homeTeam: string,
   awayTeam: string,
-  status: MatchPredictionStatus
+  status: {
+    has_predicted: boolean;
+    prediction_visible: boolean;
+    predicted_home_score: number | null;
+    predicted_away_score: number | null;
+    predicted_advancing_team: string | null;
+  }
 ) {
   if (!status.has_predicted) {
     return "Har ikke tippet";
@@ -217,4 +284,21 @@ function renderPredictionStatus(
   const base = `${homeTeam} ${status.predicted_home_score}-${status.predicted_away_score} ${awayTeam}`;
 
   return status.predicted_advancing_team ? `${base}, ${status.predicted_advancing_team} videre` : base;
+}
+
+function predictionIsVisible(
+  match: { kickoffAt: Date; status: string; isNorwayMatch: boolean },
+  now: Date,
+  lockMinutes: number
+) {
+  if (!match.isNorwayMatch) {
+    return true;
+  }
+
+  if (match.status === "live" || match.status === "finished" || match.status === "cancelled") {
+    return true;
+  }
+
+  const lockAt = new Date(match.kickoffAt.getTime() - lockMinutes * 60_000);
+  return now.getTime() >= lockAt.getTime();
 }
