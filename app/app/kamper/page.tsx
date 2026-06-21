@@ -1,10 +1,10 @@
 import Link from "next/link";
-import clsx from "clsx";
 import { formatDateTime, scoreLabel } from "@/lib/format";
 import { isNorwayMatch, matchIsEditable } from "@/lib/rules";
 import { StatusBadge } from "@/components/StatusBadge";
 import { getCompetitionData, requireUserProfile } from "@/lib/data";
 import { createServiceRoleClient } from "@/lib/supabase/admin";
+import { EmptyState, FilterChip, InfoPill, PageHeader } from "@/components/AppUI";
 
 type PageProps = {
   searchParams?: Promise<{ filter?: string }>;
@@ -155,27 +155,29 @@ export default async function MatchesPage({ searchParams }: PageProps) {
   const statusByMatch = new Map(statusByMatchEntries);
 
   return (
-    <main className="page-shell grid gap-6">
-      <section>
-        <p className="text-sm font-semibold uppercase tracking-wide text-grass">Kamper</p>
-        <h1 className="mt-1 text-3xl font-bold">Alle kamper</h1>
-        <p className="mt-2 text-ink/70">Du ser hele kampoversikten, også kamper du ikke kan tippe på.</p>
-      </section>
+    <main className="page-shell grid gap-7">
+      <PageHeader
+        eyebrow="Kamper"
+        title="Alle kamper"
+        description="Se hele kampoversikten, finn dine tippekamper og sjekk hvem som har levert tips."
+      />
 
-      <nav className="flex flex-wrap gap-2">
+      <nav className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0" aria-label="Kampfilter">
         {filters.map((item) => (
-          <Link
+          <FilterChip
             key={item.value}
             href={`/app/kamper?filter=${item.value}`}
-            className={clsx("button-secondary", filter === item.value && "border-grass text-grass")}
+            active={filter === item.value}
           >
             {item.label}
-          </Link>
+          </FilterChip>
         ))}
       </nav>
 
       <section className="grid gap-3">
-        {matches.length === 0 ? <p className="card text-ink/70">Ingen kamper passer filteret.</p> : null}
+        {matches.length === 0 ? (
+          <EmptyState title="Ingen kamper passer filteret" description="Prøv et annet filter for å se flere kamper." />
+        ) : null}
         {matches.map((match) => {
           const canPredict = userMatchIds.has(match.id);
           const isNorway = isNorwayMatch({ homeTeam: match.home_team, awayTeam: match.away_team });
@@ -186,35 +188,48 @@ export default async function MatchesPage({ searchParams }: PageProps) {
           );
           const linkedParticipants = participantsByMatch.get(match.id) ?? [];
           const statuses = statusByMatch.get(match.id) ?? [];
+          const hasPredicted = predictedMatchIds.has(match.id);
 
           return (
-            <article key={match.id} className="card grid gap-3 lg:grid-cols-[1fr_auto] lg:items-center">
-              <div className="grid gap-2">
+            <article key={match.id} className="card grid gap-4 lg:grid-cols-[1fr_auto] lg:items-center">
+              <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="text-lg font-bold">
-                    {match.home_team} - {match.away_team}
-                  </h2>
                   <StatusBadge status={match.status} />
+                  <InfoPill>{match.stage}</InfoPill>
+                  {match.group_name ? <InfoPill>Gruppe {match.group_name}</InfoPill> : null}
+                  {canPredict ? (
+                    <InfoPill tone={hasPredicted ? "grass" : "sun"}>
+                      {hasPredicted ? "Du har tippet" : "Du mangler tips"}
+                    </InfoPill>
+                  ) : null}
+                  {isNorway ? <InfoPill tone="fjord">Norge</InfoPill> : null}
                 </div>
-                <p className="text-sm text-ink/70">
-                  {formatDateTime(match.kickoff_at)} · {match.stage}
-                  {match.group_name ? ` · Gruppe ${match.group_name}` : ""}
-                </p>
-                <p className="text-sm">
-                  Resultat: <strong>{scoreLabel(match.home_score, match.away_score)}</strong>
-                </p>
+
+                <div className="mt-3 grid gap-3 sm:grid-cols-[1fr_auto] sm:items-start">
+                  <div className="min-w-0">
+                    <h2 className="text-xl font-bold leading-tight">
+                      {match.home_team} - {match.away_team}
+                    </h2>
+                    <p className="mt-1 text-sm leading-6 text-ink/70">{formatDateTime(match.kickoff_at)}</p>
+                  </div>
+                  <div className="rounded-md bg-ink/[0.035] px-3 py-2 text-sm sm:text-right">
+                    <p className="text-xs font-medium uppercase tracking-wide text-ink/50">Resultat</p>
+                    <p className="mt-1 font-bold">{scoreLabel(match.home_score, match.away_score)}</p>
+                  </div>
+                </div>
+
                 {isNorway ? (
-                  <p className="text-xs text-ink/70">
+                  <p className="mt-3 rounded-md bg-fjord/10 px-3 py-2 text-xs leading-5 text-fjord">
                     På Norge-kamper vises andres tips 1 time før kampstart.
                   </p>
                 ) : null}
 
-                <details className="rounded-md border border-line bg-ink/[0.02] p-2 text-sm">
-                  <summary className="cursor-pointer list-none font-semibold text-ink/80">
-                    Se deltakere og tipping
+                <details className="mt-3 rounded-md border border-line bg-paper/60 p-3 text-sm">
+                  <summary className="cursor-pointer list-none font-semibold text-ink/80 focus:outline-none focus:ring-4 focus:ring-grass/20">
+                    Se deltakere og tips
                   </summary>
-                  <div className="mt-2 grid gap-2">
-                    <p className="text-xs text-ink/70">
+                  <div className="mt-3 grid gap-3">
+                    <p className="text-xs leading-5 text-ink/70">
                       Tippekamp for: {linkedParticipants.length ? linkedParticipants.join(", ") : "Ingen"}
                     </p>
                     <div className="grid gap-1.5">
@@ -224,10 +239,10 @@ export default async function MatchesPage({ searchParams }: PageProps) {
                         statuses.map((status) => (
                           <div
                             key={status.user_id}
-                            className="flex items-center justify-between gap-2 rounded-md border border-line bg-white px-2 py-1.5"
+                            className="grid gap-1 rounded-md border border-line bg-white px-3 py-2 sm:grid-cols-[1fr_auto] sm:items-center"
                           >
-                            <span className="font-semibold">{status.display_name}</span>
-                            <span className="text-right text-xs text-ink/75">
+                            <span className="break-words font-semibold">{status.display_name}</span>
+                            <span className="text-xs leading-5 text-ink/75 sm:text-right">
                               {renderPredictionStatus(match.home_team, match.away_team, status)}
                             </span>
                           </div>
@@ -237,19 +252,19 @@ export default async function MatchesPage({ searchParams }: PageProps) {
                   </div>
                 </details>
               </div>
-              <div className="flex flex-col gap-2 sm:flex-row lg:flex-col">
+              <div className="flex flex-col gap-2 sm:flex-row lg:w-44 lg:flex-col">
                 {canPredict ? (
                   editable ? (
-                    <Link className="button" href={`/app/tips#${match.id}`}>
+                    <Link className="button w-full" href={`/app/tips#${match.id}`}>
                       Tipp på kampen
                     </Link>
                   ) : (
-                    <span className="button opacity-60 pointer-events-none" aria-disabled="true">
+                    <span className="button pointer-events-none w-full opacity-60" aria-disabled="true">
                       Tipping låst
                     </span>
                   )
                 ) : (
-                  <span className="rounded-md bg-ink/5 px-3 py-2 text-sm font-semibold text-ink/70">
+                  <span className="inline-flex min-h-11 items-center justify-center rounded-md bg-ink/5 px-3 py-2 text-center text-sm font-semibold text-ink/70">
                     Ikke en av dine tippekamper
                   </span>
                 )}

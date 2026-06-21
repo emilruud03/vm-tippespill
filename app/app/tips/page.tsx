@@ -3,6 +3,7 @@ import { matchIsEditable, predictionLockAt } from "@/lib/rules";
 import { PredictionForm } from "@/components/PredictionForm";
 import { StatusBadge } from "@/components/StatusBadge";
 import { getCompetitionData, requireUserProfile } from "@/lib/data";
+import { EmptyState, InfoPill, PageHeader } from "@/components/AppUI";
 
 type PageProps = {
   searchParams?: Promise<{ error?: string }>;
@@ -28,26 +29,27 @@ export default async function TipsPage({ searchParams }: PageProps) {
   }
 
   return (
-    <main className="page-shell grid gap-6">
-      <section>
-        <p className="text-sm font-semibold uppercase tracking-wide text-grass">Din tipping</p>
-        <h1 className="mt-1 text-3xl font-bold">Personlig tippeoversikt</h1>
-        <p className="mt-2 text-ink/70">Du kan lagre og endre tipping frem til fristen før kampstart.</p>
-      </section>
+    <main className="page-shell grid gap-7">
+      <PageHeader
+        eyebrow="Din tipping"
+        title="Personlig tippeoversikt"
+        description="Lagre og endre tips frem til fristen før kampstart."
+      />
 
       {params?.error ? (
-        <p className="rounded-md bg-brick/10 px-3 py-2 text-sm text-brick">{params.error}</p>
+        <p className="notice-danger">{params.error}</p>
       ) : null}
 
       {matches.length === 0 ? (
-        <section className="card">
-          <p className="text-ink/70">Ingen tippekamper er koblet til deg ennå.</p>
-        </section>
+        <EmptyState title="Ingen tippekamper ennå" description="Når admin kobler kamper til deg, dukker de opp her." />
       ) : null}
 
       {[...groups.entries()].map(([group, groupMatches]) => (
         <section key={group} className="grid gap-3">
-          <h2 className="text-xl font-bold">{group}</h2>
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="text-xl font-bold leading-tight">{group}</h2>
+            <InfoPill>{groupMatches.length} kamper</InfoPill>
+          </div>
           <div className="grid gap-3">
             {groupMatches.map((match) => {
               const prediction = predictionsByMatch.get(match.id);
@@ -59,25 +61,28 @@ export default async function TipsPage({ searchParams }: PageProps) {
               const lockAt = predictionLockAt(new Date(match.kickoff_at), lockMinutes);
 
               return (
-                <article key={match.id} id={match.id} className="card grid gap-4">
-                  <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-                    <div>
-                      <h3 className="text-lg font-bold">
+                <article key={match.id} id={match.id} className="card scroll-mt-32 grid gap-4">
+                  <div className="grid gap-3 lg:grid-cols-[1fr_auto] lg:items-start">
+                    <div className="min-w-0">
+                      <div className="mb-2 flex flex-wrap gap-2">
+                        <StatusBadge status={match.status} />
+                        <InfoPill tone={prediction ? "grass" : "sun"}>
+                          {prediction ? "Tippet" : "Ikke tippet"}
+                        </InfoPill>
+                        <InfoPill tone={editable ? "fjord" : "neutral"}>{editable ? "Åpen" : "Låst"}</InfoPill>
+                      </div>
+                      <h3 className="text-xl font-bold leading-tight">
                         {match.home_team} - {match.away_team}
                       </h3>
-                      <p className="text-sm text-ink/70">
+                      <p className="mt-1 text-sm leading-6 text-ink/70">
                         {formatDateTime(match.kickoff_at)} · Låses {formatDateTime(lockAt)}
                       </p>
                     </div>
-                    <div className="flex flex-wrap gap-2">
-                      <StatusBadge status={match.status} />
-                      <span className="inline-flex rounded-full bg-ink/5 px-2.5 py-1 text-xs font-semibold">
-                        {prediction ? "Tippet" : "Ikke tippet"}
-                      </span>
-                      <span className="inline-flex rounded-full bg-ink/5 px-2.5 py-1 text-xs font-semibold">
-                        {editable ? "Åpen" : "Låst"}
-                      </span>
-                    </div>
+                    <p className="rounded-md bg-ink/[0.035] px-3 py-2 text-sm font-semibold text-ink/75 lg:text-right">
+                      {prediction
+                        ? `${prediction.predicted_home_score}-${prediction.predicted_away_score}`
+                        : "Ingen tips lagret"}
+                    </p>
                   </div>
 
                   <PredictionForm

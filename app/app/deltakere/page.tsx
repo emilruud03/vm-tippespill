@@ -1,6 +1,7 @@
 import { formatDateTime } from "@/lib/format";
 import { getCompetitionData, pointsForUser, requireUserProfile } from "@/lib/data";
 import type { MatchPredictionStatus } from "@/lib/types";
+import { DetailMetric, EmptyState, PageHeader, SectionHeader } from "@/components/AppUI";
 
 export default async function ParticipantsPage() {
   const { supabase } = await requireUserProfile();
@@ -19,14 +20,12 @@ export default async function ParticipantsPage() {
   );
 
   return (
-    <main className="page-shell grid gap-6">
-      <section>
-        <p className="text-sm font-semibold uppercase tracking-wide text-grass">Deltakere</p>
-        <h1 className="mt-1 text-3xl font-bold">Alle deltakere</h1>
-        <p className="mt-2 text-ink/70">
-          Før kampstart vises bare om folk har tippet. Etter kampstart vises konkrete tips.
-        </p>
-      </section>
+    <main className="page-shell grid gap-7">
+      <PageHeader
+        eyebrow="Deltakere"
+        title="Alle deltakere"
+        description="Før kampstart vises bare om folk har tippet. Etter kampstart vises konkrete tips."
+      />
 
       <section className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
         {data.profiles
@@ -41,13 +40,18 @@ export default async function ParticipantsPage() {
 
             return (
               <article key={profile.id} className="card">
-                <h2 className="text-xl font-bold">{profile.display_name}</h2>
-                <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
-                  <Metric label="Følgelag" value={participant?.followed_team ?? "Ikke satt"} />
-                  <Metric label="VM-vinner" value={participant?.champion_prediction ?? "Ikke satt"} />
-                  <Metric label="Tippekamper" value={matchIds.length} />
-                  <Metric label="Tippet på" value={predictions.length} />
-                  <Metric label="Poeng" value={points.totalPoints} />
+                <div className="flex items-start justify-between gap-3">
+                  <h2 className="min-w-0 break-words text-xl font-bold leading-tight">{profile.display_name}</h2>
+                  <div className="shrink-0 text-right">
+                    <p className="text-2xl font-bold leading-none text-grass">{points.totalPoints}</p>
+                    <p className="mt-1 text-xs text-ink/55">poeng</p>
+                  </div>
+                </div>
+                <dl className="mt-4 grid grid-cols-2 gap-2 text-sm">
+                  <DetailMetric label="Følgelag" value={participant?.followed_team ?? "Ikke satt"} />
+                  <DetailMetric label="VM-vinner" value={participant?.champion_prediction ?? "Ikke satt"} />
+                  <DetailMetric label="Tippekamper" value={matchIds.length} />
+                  <DetailMetric label="Tippet på" value={predictions.length} />
                 </dl>
               </article>
             );
@@ -55,27 +59,29 @@ export default async function ParticipantsPage() {
       </section>
 
       <section className="grid gap-3">
-        <h2 className="text-2xl font-bold">Tips fra andre</h2>
+        <SectionHeader title="Tips fra andre" />
         {statusByMatch.length === 0 ? (
-          <p className="card text-ink/70">Ingen kamper er lagt inn ennå.</p>
+          <EmptyState title="Ingen kamper ennå" description="Når kamper er lagt inn, kan du se tipsstatus her." />
         ) : null}
         {statusByMatch.map(({ match, statuses }) => (
           <details key={match.id} className="card">
-            <summary className="cursor-pointer list-none">
-              <span className="font-bold">
-                {match.home_team} - {match.away_team}
+            <summary className="cursor-pointer list-none focus:outline-none focus:ring-4 focus:ring-grass/20">
+              <span className="grid gap-1 sm:grid-cols-[1fr_auto] sm:items-center">
+                <span className="break-words font-bold">
+                  {match.home_team} - {match.away_team}
+                </span>
+                <span className="text-sm text-ink/65">{formatDateTime(match.kickoff_at)}</span>
               </span>
-              <span className="ml-2 text-sm text-ink/65">{formatDateTime(match.kickoff_at)}</span>
             </summary>
             <div className="mt-4 grid gap-2">
               {statuses.length === 0 ? <p className="text-sm text-ink/70">Ingen kan tippe på kampen.</p> : null}
               {statuses.map((status) => (
                 <div
                   key={status.user_id}
-                  className="flex items-center justify-between gap-3 rounded-md border border-line px-3 py-2 text-sm"
+                  className="grid gap-1 rounded-md border border-line bg-paper/40 px-3 py-2 text-sm sm:grid-cols-[1fr_auto] sm:items-center"
                 >
-                  <span className="font-semibold">{status.display_name}</span>
-                  <span className="text-right text-ink/75">
+                  <span className="break-words font-semibold">{status.display_name}</span>
+                  <span className="leading-5 text-ink/75 sm:text-right">
                     {renderPredictionStatus(match.home_team, match.away_team, status)}
                   </span>
                 </div>
@@ -104,13 +110,4 @@ function renderPredictionStatus(
   const base = `${homeTeam} ${status.predicted_home_score}-${status.predicted_away_score} ${awayTeam}`;
 
   return status.predicted_advancing_team ? `${base}, ${status.predicted_advancing_team} videre` : base;
-}
-
-function Metric({ label, value }: { label: string; value: string | number }) {
-  return (
-    <div>
-      <dt className="text-ink/60">{label}</dt>
-      <dd className="font-semibold">{value}</dd>
-    </div>
-  );
 }

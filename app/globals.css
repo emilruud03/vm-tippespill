@@ -9,6 +9,7 @@
 html {
   min-height: 100%;
   background: #f6f4ee;
+  text-rendering: optimizeLegibility;
 }
 
 body {
@@ -21,7 +22,7 @@ body {
 
 @layer components {
   .page-shell {
-    @apply mx-auto w-full max-w-6xl px-4 py-5 sm:px-6 lg:px-8;
+    @apply mx-auto w-full max-w-6xl px-4 py-5 sm:px-6 sm:py-7 lg:px-8;
   }
 
   .card {
@@ -33,19 +34,19 @@ body {
   }
 
   .input {
-    @apply w-full rounded-md border border-line bg-white px-3 py-2 text-base outline-none ring-grass/20 transition focus:border-grass focus:ring-4 disabled:bg-ink/5;
+    @apply w-full rounded-md border border-line bg-white px-3 py-2 text-base outline-none ring-grass/20 transition placeholder:text-ink/35 focus:border-grass focus:ring-4 disabled:bg-ink/5 disabled:text-ink/55;
   }
 
   .button {
-    @apply inline-flex min-h-10 items-center justify-center rounded-md bg-grass px-4 py-2 text-sm font-semibold text-white transition hover:bg-fjord focus:outline-none focus:ring-4 focus:ring-grass/25 disabled:cursor-not-allowed disabled:bg-ink/30;
+    @apply inline-flex min-h-11 items-center justify-center rounded-md bg-grass px-4 py-2 text-sm font-semibold text-white transition hover:bg-fjord focus:outline-none focus:ring-4 focus:ring-grass/25 disabled:cursor-not-allowed disabled:bg-ink/30 sm:min-h-10;
   }
 
   .button-secondary {
-    @apply inline-flex min-h-10 items-center justify-center rounded-md border border-line bg-white px-4 py-2 text-sm font-semibold text-ink transition hover:border-grass hover:text-grass focus:outline-none focus:ring-4 focus:ring-grass/20;
+    @apply inline-flex min-h-11 items-center justify-center rounded-md border border-line bg-white px-4 py-2 text-sm font-semibold text-ink transition hover:border-grass hover:text-grass focus:outline-none focus:ring-4 focus:ring-grass/20 sm:min-h-10;
   }
 
   .button-danger {
-    @apply inline-flex min-h-10 items-center justify-center rounded-md bg-brick px-4 py-2 text-sm font-semibold text-white transition hover:bg-brick/90 focus:outline-none focus:ring-4 focus:ring-brick/25;
+    @apply inline-flex min-h-11 items-center justify-center rounded-md bg-brick px-4 py-2 text-sm font-semibold text-white transition hover:bg-brick/90 focus:outline-none focus:ring-4 focus:ring-brick/25 sm:min-h-10;
   }
 
   .table-head {
@@ -54,5 +55,17 @@ body {
 
   .table-cell {
     @apply border-b border-line px-3 py-3 text-sm;
+  }
+
+  .notice-danger {
+    @apply rounded-md border border-brick/20 bg-brick/10 px-3 py-2 text-sm font-medium text-brick;
+  }
+
+  .notice-success {
+    @apply rounded-md border border-grass/20 bg-grass/10 px-3 py-2 text-sm font-medium text-grass;
+  }
+
+  .score-input {
+    @apply h-14 text-center text-2xl font-bold tabular-nums sm:h-12;
   }
 }

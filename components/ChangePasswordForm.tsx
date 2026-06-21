@@ -42,8 +42,8 @@ export function ChangePasswordForm() {
           required
         />
       </div>
-      {message ? <p className="text-sm text-ink/70">{message}</p> : null}
-      <button className="button justify-self-start" disabled={isPending}>
+      {message ? <p className="rounded-md bg-ink/5 px-3 py-2 text-sm text-ink/70">{message}</p> : null}
+      <button className="button w-full sm:w-auto sm:justify-self-start" disabled={isPending}>
         {isPending ? "Lagrer..." : "Endre passord"}
       </button>
     </form>

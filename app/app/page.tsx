@@ -2,6 +2,7 @@ import Link from "next/link";
 import { formatDateTime } from "@/lib/format";
 import { matchIsEditable, predictionLockAt } from "@/lib/rules";
 import { getCompetitionData, pointsForUser, requireUserProfile } from "@/lib/data";
+import { InfoPill, MetricTile, PageHeader, SectionHeader } from "@/components/AppUI";
 
 export default async function AppDashboardPage() {
   const { profile } = await requireUserProfile();
@@ -37,78 +38,95 @@ export default async function AppDashboardPage() {
   );
   const nextMatch = editableMatches.find((match) => !predictedMatchIds.has(match.id)) ?? editableMatches[0];
   const points = pointsForUser(profile.id, data.predictionScores, data.bonusScores);
+  const missingPredictions = Math.max(eligibleMatches.length - userPredictions.length, 0);
 
   return (
-    <main className="page-shell grid gap-6">
-      <section className="grid gap-2">
-        <p className="text-sm font-semibold uppercase tracking-wide text-grass">Hei, {profile.display_name}</p>
-        <h1 className="text-3xl font-bold">Velkommen til VM-tipping 2026</h1>
-        {participant ? (
-          <p className="text-ink/70">
-            Følgelag: <strong>{participant.followed_team}</strong>. VM-vinner-tips:{" "}
-            <strong>{participant.champion_prediction}</strong>.
-          </p>
-        ) : null}
-      </section>
-
-      <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Metric label="Kamper du kan tippe på" value={eligibleMatches.length} />
-        <Metric label="Kamper du har tippet på" value={userPredictions.length} />
-        <Metric label="Åpen tipping" value={editableMatches.length} />
-        <Metric label="Låst tipping" value={lockedMatches.length} />
-        <Metric label="Poeng" value={points.totalPoints} />
-        <Metric label="Kamppoeng" value={points.matchPoints} />
-        <Metric label="Bonuspoeng" value={points.bonusPoints} />
-        <Metric label="Uten tipping" value={eligibleMatches.length - userPredictions.length} />
-      </section>
-
-      <section className="card grid gap-3">
-        <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
-          <h2 className="text-xl font-bold">Neste kamp du kan tippe på</h2>
-          <Link className="button-secondary" href="/app/tips">
+    <main className="page-shell grid gap-7">
+      <PageHeader
+        eyebrow={`Hei, ${profile.display_name}`}
+        title="Velkommen til VM-tipping 2026"
+        description={
+          participant ? (
+            <>
+              Følgelag: <strong>{participant.followed_team}</strong>. VM-vinner-tips:{" "}
+              <strong>{participant.champion_prediction}</strong>.
+            </>
+          ) : (
+            "Følg statusen din og gå raskt videre til neste tipping."
+          )
+        }
+        action={
+          <Link className="button w-full sm:w-auto" href="/app/tips">
             Gå til tipping
           </Link>
-        </div>
+        }
+      />
+
+      <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <MetricTile label="Poeng" value={points.totalPoints} hint="Totalt så langt" tone="grass" />
+        <MetricTile label="Åpen tipping" value={editableMatches.length} hint="Kamper som kan endres" tone="fjord" />
+        <MetricTile label="Ikke tippet" value={missingPredictions} hint="Dine gjenstående tips" tone={missingPredictions ? "brick" : "neutral"} />
+        <MetricTile label="Tippet på" value={`${userPredictions.length}/${eligibleMatches.length}`} hint="Personlige kamper" />
+      </section>
+
+      <section className="card grid gap-4 border-grass/30 bg-white">
+        <SectionHeader
+          title="Neste kamp du kan tippe på"
+          description="Den raskeste veien til neste relevante handling."
+          action={
+            <Link className="button-secondary w-full sm:w-auto" href="/app/kamper?filter=missing">
+              Se manglende
+            </Link>
+          }
+        />
         {nextMatch ? (
-          <div className="grid gap-1 text-sm">
-            <p className="text-lg font-semibold">
-              {nextMatch.home_team} - {nextMatch.away_team}
-            </p>
-            <p className="text-ink/70">
-              {formatDateTime(nextMatch.kickoff_at)} · {nextMatch.stage}
-            </p>
-            <p className="text-ink/70">
-              Låses {formatDateTime(predictionLockAt(new Date(nextMatch.kickoff_at), lockMinutes))}
-            </p>
+          <div className="grid gap-4 rounded-lg border border-line bg-paper/60 p-3 sm:grid-cols-[1fr_auto] sm:items-center sm:p-4">
+            <div className="min-w-0">
+              <div className="flex flex-wrap gap-2">
+                <InfoPill tone={predictedMatchIds.has(nextMatch.id) ? "grass" : "sun"}>
+                  {predictedMatchIds.has(nextMatch.id) ? "Tippet" : "Mangler tips"}
+                </InfoPill>
+                <InfoPill>{nextMatch.stage}</InfoPill>
+              </div>
+              <p className="mt-3 text-xl font-bold leading-tight">
+                {nextMatch.home_team} - {nextMatch.away_team}
+              </p>
+              <p className="mt-1 text-sm leading-6 text-ink/70">
+                {formatDateTime(nextMatch.kickoff_at)} · Låses{" "}
+                {formatDateTime(predictionLockAt(new Date(nextMatch.kickoff_at), lockMinutes))}
+              </p>
+            </div>
+            <Link className="button w-full sm:w-auto" href={`/app/tips#${nextMatch.id}`}>
+              Tipp kampen
+            </Link>
           </div>
         ) : (
-          <p className="text-ink/70">Ingen åpne tippekamper akkurat nå.</p>
+          <p className="rounded-lg border border-line bg-paper/60 p-4 text-sm text-ink/70">
+            Ingen åpne tippekamper akkurat nå.
+          </p>
         )}
       </section>
 
       <section className="grid gap-3 sm:grid-cols-3">
-        <Link className="card hover:border-grass" href="/app/tips">
-          <h2 className="font-bold">Tipping</h2>
-          <p className="mt-1 text-sm text-ink/70">Dine personlige kamper og lagret tipping.</p>
+        <Link className="card group hover:border-grass" href="/app/tips">
+          <p className="text-lg font-bold group-hover:text-grass">Tipping</p>
+          <p className="mt-1 text-sm leading-6 text-ink/70">Dine personlige kamper og lagret tipping.</p>
         </Link>
-        <Link className="card hover:border-grass" href="/app/kamper">
-          <h2 className="font-bold">Kamper</h2>
-          <p className="mt-1 text-sm text-ink/70">Alle kamper admin har lagt inn.</p>
+        <Link className="card group hover:border-grass" href="/app/kamper">
+          <p className="text-lg font-bold group-hover:text-grass">Kamper</p>
+          <p className="mt-1 text-sm leading-6 text-ink/70">Alle kamper admin har lagt inn.</p>
         </Link>
-        <Link className="card hover:border-grass" href="/app/leaderboard">
-          <h2 className="font-bold">Leaderboard</h2>
-          <p className="mt-1 text-sm text-ink/70">Stillingen i konkurransen.</p>
+        <Link className="card group hover:border-grass" href="/app/leaderboard">
+          <p className="text-lg font-bold group-hover:text-grass">Leaderboard</p>
+          <p className="mt-1 text-sm leading-6 text-ink/70">Stillingen i konkurransen.</p>
         </Link>
       </section>
-    </main>
-  );
-}
 
-function Metric({ label, value }: { label: string; value: number }) {
-  return (
-    <div className="card">
-      <p className="text-sm text-ink/65">{label}</p>
-      <p className="mt-1 text-3xl font-bold">{value}</p>
-    </div>
+      <section className="grid gap-3 sm:grid-cols-3">
+        <MetricTile label="Kamppoeng" value={points.matchPoints} />
+        <MetricTile label="Bonuspoeng" value={points.bonusPoints} />
+        <MetricTile label="Låst tipping" value={lockedMatches.length} />
+      </section>
+    </main>
   );
 }

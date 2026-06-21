@@ -15,15 +15,15 @@ export function PredictionForm({
   const showAdvancingTeam = match.stage !== "Gruppespill";
 
   return (
-    <form action={savePredictionAction} className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
+    <form action={savePredictionAction} className="grid gap-4 lg:grid-cols-[1fr_auto] lg:items-end">
       <input type="hidden" name="match_id" value={match.id} />
       <input type="hidden" name="return_to" value={returnTo} />
 
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid gap-3 sm:grid-cols-[1fr_auto_1fr] sm:items-end">
         <label className="grid gap-1 text-sm font-medium">
-          {match.home_team}
+          <span className="truncate">{match.home_team}</span>
           <input
-            className="input"
+            className="input score-input"
             type="number"
             min="0"
             name="predicted_home_score"
@@ -32,10 +32,11 @@ export function PredictionForm({
             required
           />
         </label>
+        <span className="hidden pb-3 text-2xl font-bold text-ink/30 sm:block">-</span>
         <label className="grid gap-1 text-sm font-medium">
-          {match.away_team}
+          <span className="truncate">{match.away_team}</span>
           <input
-            className="input"
+            className="input score-input"
             type="number"
             min="0"
             name="predicted_away_score"
@@ -45,7 +46,7 @@ export function PredictionForm({
           />
         </label>
         {showAdvancingTeam ? (
-          <label className="col-span-2 grid gap-1 text-sm font-medium">
+          <label className="grid gap-1 text-sm font-medium sm:col-span-3">
             Går videre
             <select
               className="input"
@@ -62,7 +63,7 @@ export function PredictionForm({
         ) : null}
       </div>
 
-      <button className="button" disabled={locked}>
+      <button className="button w-full lg:w-auto" disabled={locked}>
         {locked ? "Låst" : "Lagre tipping"}
       </button>
     </form>
