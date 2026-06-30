@@ -338,13 +338,25 @@ begin
     p.match_id,
     case
       when m.advancing_team is not null then
-        case
-          when p.predicted_advancing_team is null
-            or lower(p.predicted_advancing_team) <> lower(m.advancing_team) then 0
-          when p.predicted_home_score = m.home_score
-            and p.predicted_away_score = m.away_score then 3
-          else 1
-        end
+        (
+          case
+            when p.predicted_home_score = m.home_score
+              and p.predicted_away_score = m.away_score then 3
+            when p.predicted_outcome =
+              case
+                when m.home_score > m.away_score then 'H'
+                when m.home_score < m.away_score then 'B'
+                else 'U'
+              end then 1
+            else 0
+          end
+          +
+          case
+            when p.predicted_advancing_team is not null
+              and lower(p.predicted_advancing_team) = lower(m.advancing_team) then 2
+            else 0
+          end
+        )
       when p.predicted_home_score = m.home_score
         and p.predicted_away_score = m.away_score then 3
       when p.predicted_outcome =
@@ -357,22 +369,35 @@ begin
     end as points,
     p.predicted_home_score = m.home_score
       and p.predicted_away_score = m.away_score as is_exact_score,
-    case
-      when m.advancing_team is not null then
-        p.predicted_advancing_team is not null
-        and lower(p.predicted_advancing_team) = lower(m.advancing_team)
-      else
-        p.predicted_outcome =
-          case
-            when m.home_score > m.away_score then 'H'
-            when m.home_score < m.away_score then 'B'
-            else 'U'
-          end
-    end as is_correct_outcome,
+    p.predicted_outcome =
+      case
+        when m.home_score > m.away_score then 'H'
+        when m.home_score < m.away_score then 'B'
+        else 'U'
+      end as is_correct_outcome,
     lower(m.home_team) = lower('Norge')
       or lower(m.away_team) = lower('Norge') as is_norway_match,
     case
-      when m.advancing_team is not null then 'Utslagskamp vurdert mot lag videre'
+      when m.advancing_team is not null then
+        (
+          case
+            when p.predicted_home_score = m.home_score
+              and p.predicted_away_score = m.away_score then 'Eksakt resultat'
+            when p.predicted_outcome =
+              case
+                when m.home_score > m.away_score then 'H'
+                when m.home_score < m.away_score then 'B'
+                else 'U'
+              end then 'Riktig utfall'
+            else 'Feil resultat'
+          end
+          ||
+          case
+            when p.predicted_advancing_team is not null
+              and lower(p.predicted_advancing_team) = lower(m.advancing_team) then ', riktig lag videre'
+            else ', feil lag videre'
+          end
+        )
       when p.predicted_home_score = m.home_score
         and p.predicted_away_score = m.away_score then 'Eksakt resultat'
       when p.predicted_outcome =

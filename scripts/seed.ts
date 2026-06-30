@@ -345,15 +345,19 @@ async function main() {
       
       const isNorwayMatch = match.home_team.toLowerCase() === 'norge' || match.away_team.toLowerCase() === 'norge';
       
-      let points = 0;
-      let explanation = 'Feil tips';
-      
-      if (exactScore) {
-        points = 3;
-        explanation = 'Eksakt resultat';
-      } else if (correctOutcome) {
-        points = 1;
-        explanation = 'Riktig utfall';
+      const resultPoints = exactScore ? 3 : correctOutcome ? 1 : 0;
+      const resultExplanation = exactScore ? 'Eksakt resultat' : correctOutcome ? 'Riktig utfall' : 'Feil resultat';
+
+      let points = resultPoints;
+      let explanation = exactScore ? 'Eksakt resultat' : correctOutcome ? 'Riktig utfall' : 'Feil tips';
+
+      if (match.advancing_team) {
+        const correctAdvancingTeam =
+          prediction.predicted_advancing_team != null &&
+          prediction.predicted_advancing_team.toLowerCase() === match.advancing_team.toLowerCase();
+
+        points = resultPoints + (correctAdvancingTeam ? 2 : 0);
+        explanation = `${resultExplanation}, ${correctAdvancingTeam ? 'riktig lag videre' : 'feil lag videre'}`;
       }
 
       scoresToInsert.push({

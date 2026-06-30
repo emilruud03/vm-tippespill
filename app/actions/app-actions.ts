@@ -350,34 +350,25 @@ async function recalculateScoresManually(): Promise<string | null> {
       prediction.predicted_away_score === match.away_score;
     const isNorwayMatch =
       match.home_team.toLowerCase() === "norge" || match.away_team.toLowerCase() === "norge";
+    const actualOutcome = deriveOutcome(match.home_score ?? 0, match.away_score ?? 0);
+    const isCorrectOutcome = prediction.predicted_outcome === actualOutcome;
+    const resultPoints = isExactScore ? 3 : isCorrectOutcome ? 1 : 0;
+    const resultExplanation = isExactScore
+      ? "Eksakt resultat"
+      : isCorrectOutcome
+        ? "Riktig utfall"
+        : "Feil resultat";
 
-    let points = 0;
-    let isCorrectOutcome = false;
-    let explanation = "Feil tips";
+    let points = resultPoints;
+    let explanation = isExactScore ? "Eksakt resultat" : isCorrectOutcome ? "Riktig utfall" : "Feil tips";
 
     if (match.advancing_team) {
       const hasCorrectAdvancingTeam =
         prediction.predicted_advancing_team != null &&
         prediction.predicted_advancing_team.toLowerCase() === match.advancing_team.toLowerCase();
 
-      if (hasCorrectAdvancingTeam) {
-        isCorrectOutcome = true;
-        points = isExactScore ? 3 : 1;
-        explanation = isExactScore ? "Riktig lag videre og eksakt score" : "Riktig lag videre";
-      } else {
-        explanation = "Feil lag videre";
-      }
-    } else {
-      const actualOutcome = deriveOutcome(match.home_score ?? 0, match.away_score ?? 0);
-      isCorrectOutcome = prediction.predicted_outcome === actualOutcome;
-
-      if (isExactScore) {
-        points = 3;
-        explanation = "Eksakt resultat";
-      } else if (isCorrectOutcome) {
-        points = 1;
-        explanation = "Riktig utfall";
-      }
+      points = resultPoints + (hasCorrectAdvancingTeam ? 2 : 0);
+      explanation = `${resultExplanation}, ${hasCorrectAdvancingTeam ? "riktig lag videre" : "feil lag videre"}`;
     }
 
     predictionScoreRows.push({

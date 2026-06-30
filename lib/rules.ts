@@ -142,31 +142,31 @@ export function scorePrediction(
   const isExactScore =
     prediction.homeScore === actual.homeScore && prediction.awayScore === actual.awayScore;
 
-  if (actual.advancingTeam) {
-    const correctAdvancingTeam =
-      prediction.advancingTeam != null &&
-      normalizeTeam(prediction.advancingTeam) === normalizeTeam(actual.advancingTeam);
-
-    if (!correctAdvancingTeam) {
-      return {
-        points: 0,
-        isExactScore,
-        isCorrectOutcome: false,
-        explanation: "Feil lag videre"
-      };
-    }
-
-    return {
-      points: isExactScore ? 3 : 1,
-      isExactScore,
-      isCorrectOutcome: true,
-      explanation: isExactScore ? "Riktig lag videre og eksakt score" : "Riktig lag videre"
-    };
-  }
-
   const isCorrectOutcome =
     deriveOutcome(prediction.homeScore, prediction.awayScore) ===
     deriveOutcome(actual.homeScore, actual.awayScore);
+
+  if (actual.advancingTeam) {
+    const resultPoints = isExactScore ? 3 : isCorrectOutcome ? 1 : 0;
+    const correctAdvancingTeam =
+      prediction.advancingTeam != null &&
+      normalizeTeam(prediction.advancingTeam) === normalizeTeam(actual.advancingTeam);
+    const advancePoints = correctAdvancingTeam ? 2 : 0;
+
+    const resultExplanation = isExactScore
+      ? "Eksakt resultat"
+      : isCorrectOutcome
+        ? "Riktig utfall"
+        : "Feil resultat";
+    const advanceExplanation = correctAdvancingTeam ? "riktig lag videre" : "feil lag videre";
+
+    return {
+      points: resultPoints + advancePoints,
+      isExactScore,
+      isCorrectOutcome,
+      explanation: `${resultExplanation}, ${advanceExplanation}`
+    };
+  }
 
   if (isExactScore) {
     return {

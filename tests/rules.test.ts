@@ -137,22 +137,67 @@ describe("poeng", () => {
     expect(scorePrediction({ homeScore: 1, awayScore: 1 }, { homeScore: 2, awayScore: 1 }).points).toBe(0);
   });
 
-  it("riktig lag videre i utslagskamp gir 1 poeng", () => {
+  it("uavgjort 0-0-tips mot 1-1-resultat med riktig lag videre gir 1 + 2 = 3 poeng", () => {
     expect(
       scorePrediction(
         { homeScore: 0, awayScore: 0, advancingTeam: "Frankrike" },
         { homeScore: 1, awayScore: 1, advancingTeam: "Frankrike" }
       ).points
-    ).toBe(1);
+    ).toBe(3);
   });
 
-  it("riktig lag videre og eksakt score gir 3 poeng", () => {
+  it("eksakt uavgjort og riktig lag videre gir 3 + 2 = 5 poeng", () => {
     expect(
       scorePrediction(
         { homeScore: 1, awayScore: 1, advancingTeam: "Frankrike" },
         { homeScore: 1, awayScore: 1, advancingTeam: "Frankrike" }
       ).points
+    ).toBe(5);
+  });
+
+  it("rett vinner men feil resultat gir 1 + 2 bonus = 3 poeng", () => {
+    expect(
+      scorePrediction(
+        { homeScore: 3, awayScore: 0, advancingTeam: "Tyskland" },
+        { homeScore: 2, awayScore: 1, advancingTeam: "Tyskland" }
+      ).points
     ).toBe(3);
+  });
+
+  it("helt rett resultat gir 3 + 2 bonus = 5 poeng", () => {
+    expect(
+      scorePrediction(
+        { homeScore: 2, awayScore: 1, advancingTeam: "Tyskland" },
+        { homeScore: 2, awayScore: 1, advancingTeam: "Tyskland" }
+      ).points
+    ).toBe(5);
+  });
+
+  it("uavgjort etter 90 min med riktig lag videre på straffer gir 3 + 2 = 5 poeng", () => {
+    expect(
+      scorePrediction(
+        { homeScore: 1, awayScore: 1, advancingTeam: "Tyskland" },
+        { homeScore: 1, awayScore: 1, advancingTeam: "Tyskland" }
+      ).points
+    ).toBe(5);
+  });
+
+  it("riktig resultat men feil lag videre gir bare resultatpoeng", () => {
+    expect(
+      scorePrediction(
+        { homeScore: 2, awayScore: 1, advancingTeam: "Argentina" },
+        { homeScore: 2, awayScore: 1, advancingTeam: "Tyskland" }
+      ).points
+    ).toBe(3);
+  });
+
+  it("feil resultat men riktig lag videre gir bare bonuspoeng", () => {
+    expect(
+      scorePrediction(
+        { homeScore: 0, awayScore: 2, advancingTeam: "Tyskland" },
+        { homeScore: 2, awayScore: 1, advancingTeam: "Tyskland" }
+      ).points
+    ).toBe(2);
   });
 });
 

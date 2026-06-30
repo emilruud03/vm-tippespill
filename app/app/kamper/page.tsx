@@ -218,6 +218,12 @@ export default async function MatchesPage({ searchParams }: PageProps) {
                   </div>
                 </div>
 
+                {match.advancing_team ? (
+                  <p className="mt-3 inline-flex items-center gap-1.5 rounded-md bg-grass/10 px-3 py-2 text-xs font-semibold leading-5 text-grass">
+                    {match.advancing_team} gikk videre
+                  </p>
+                ) : null}
+
                 {isNorway ? (
                   <p className="mt-3 rounded-md bg-fjord/10 px-3 py-2 text-xs leading-5 text-fjord">
                     På Norge-kamper vises andres tips 1 time før kampstart.

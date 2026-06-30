@@ -6,6 +6,9 @@ import { DetailMetric, EmptyState, PageHeader, SectionHeader } from "@/component
 export default async function ParticipantsPage() {
   const { supabase } = await requireUserProfile();
   const data = await getCompetitionData();
+  const pointsByKey = new Map(
+    data.predictionScores.map((score) => [`${score.match_id}:${score.user_id}`, score.points])
+  );
   const statusByMatch = await Promise.all(
     data.matches.map(async (match) => {
       const { data: statuses } = await supabase.rpc("get_match_prediction_status", {
@@ -81,8 +84,13 @@ export default async function ParticipantsPage() {
                   className="grid gap-1 rounded-md border border-line bg-paper/40 px-3 py-2 text-sm sm:grid-cols-[1fr_auto] sm:items-center"
                 >
                   <span className="break-words font-semibold">{status.display_name}</span>
-                  <span className="leading-5 text-ink/75 sm:text-right">
-                    {renderPredictionStatus(match.home_team, match.away_team, status)}
+                  <span className="flex items-center gap-2 leading-5 text-ink/75 sm:justify-end sm:text-right">
+                    <span>{renderPredictionStatus(match.home_team, match.away_team, status)}</span>
+                    {pointsByKey.has(`${match.id}:${status.user_id}`) ? (
+                      <span className="shrink-0 rounded-full bg-grass/10 px-2 py-0.5 text-xs font-bold text-grass">
+                        {pointsByKey.get(`${match.id}:${status.user_id}`)} p
+                      </span>
+                    ) : null}
                   </span>
                 </div>
               ))}
