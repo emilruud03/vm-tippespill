@@ -103,15 +103,17 @@ Admin setter kampstatus til `Ferdig`, legger inn resultat og trykker `Reberegn p
 
 Vanlige kamper:
 
-- eksakt resultat: 2 poeng
+- eksakt resultat: 3 poeng
 - riktig H/U/B-utfall: 1 poeng
 - feil tips: 0 poeng
 
 Utslagskamper:
 
-- riktig lag videre: 1 poeng
-- riktig lag videre og eksakt score: 2 poeng
-- feil lag videre: 0 poeng
+- resultatpoeng beregnes som i vanlige kamper
+- riktig lag videre: 2 tilleggspoeng
+- feil lag videre: 0 tilleggspoeng
+
+Når Norge møter en deltakers følgelag, dobles hele kamppoengsummen for denne deltakeren. Det gjelder også eventuelle poeng for riktig lag videre. Kampen og Norge-statistikken telles fortsatt bare én gang. Norge valgt som selve følgelaget utløser ikke doble poeng.
 
 Bonus:
 

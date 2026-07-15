@@ -336,6 +336,7 @@ begin
     p.id,
     p.user_id,
     p.match_id,
+    (
     case
       when m.advancing_team is not null then
         (
@@ -366,6 +367,14 @@ begin
           else 'U'
         end then 1
       else 0
+    end
+    ) *
+    case
+      when lower(trim(m.home_team)) = lower('Norge')
+        and lower(trim(m.away_team)) = lower(trim(pa.followed_team)) then 2
+      when lower(trim(m.away_team)) = lower('Norge')
+        and lower(trim(m.home_team)) = lower(trim(pa.followed_team)) then 2
+      else 1
     end as points,
     p.predicted_home_score = m.home_score
       and p.predicted_away_score = m.away_score as is_exact_score,
@@ -377,6 +386,7 @@ begin
       end as is_correct_outcome,
     lower(m.home_team) = lower('Norge')
       or lower(m.away_team) = lower('Norge') as is_norway_match,
+    (
     case
       when m.advancing_team is not null then
         (
@@ -408,8 +418,20 @@ begin
         end then 'Riktig utfall'
       else 'Feil tips'
     end
+    ||
+    case
+      when lower(trim(m.home_team)) = lower('Norge')
+        and lower(trim(m.away_team)) = lower(trim(pa.followed_team))
+        then ', doble poeng (Norge mot følgelag)'
+      when lower(trim(m.away_team)) = lower('Norge')
+        and lower(trim(m.home_team)) = lower(trim(pa.followed_team))
+        then ', doble poeng (Norge mot følgelag)'
+      else ''
+    end
+    ) as explanation
   from predictions p
   join matches m on m.id = p.match_id
+  left join participants pa on pa.user_id = p.user_id
   where m.status = 'finished'
     and m.home_score is not null
     and m.away_score is not null;

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   automaticMatchLinks,
   concretePredictionVisible,
+  isNorwayFollowTeamMatch,
   matchIsEditable,
   rankLeaderboard,
   scorePrediction,
@@ -125,8 +126,45 @@ describe("låsing og synlighet", () => {
 });
 
 describe("poeng", () => {
+  it("gjenkjenner når Norge møter deltakerens følgelag", () => {
+    expect(
+      isNorwayFollowTeamMatch({ homeTeam: "Norge", awayTeam: "Spania" }, " spania ")
+    ).toBe(true);
+    expect(
+      isNorwayFollowTeamMatch({ homeTeam: "Spania", awayTeam: "Norge" }, "Spania")
+    ).toBe(true);
+  });
+
+  it("gir ikke overlapp når Norge er selve følgelaget", () => {
+    expect(
+      isNorwayFollowTeamMatch({ homeTeam: "Norge", awayTeam: "Spania" }, "Norge")
+    ).toBe(false);
+  });
+
+  it("gir ikke overlapp i en Norge-kamp for andre følgelag", () => {
+    expect(
+      isNorwayFollowTeamMatch({ homeTeam: "Norge", awayTeam: "Spania" }, "Argentina")
+    ).toBe(false);
+  });
+
+  it("gir ikke overlapp for en vanlig følgelag-kamp", () => {
+    expect(
+      isNorwayFollowTeamMatch({ homeTeam: "Spania", awayTeam: "Tyskland" }, "Spania")
+    ).toBe(false);
+  });
+
   it("eksakt resultat gir 3 poeng", () => {
     expect(scorePrediction({ homeScore: 2, awayScore: 1 }, { homeScore: 2, awayScore: 1 }).points).toBe(3);
+  });
+
+  it("eksakt resultat gir 6 poeng når Norge møter følgelaget", () => {
+    const score = scorePrediction(
+      { homeScore: 2, awayScore: 1 },
+      { homeScore: 2, awayScore: 1, isDoublePointsMatch: true }
+    );
+
+    expect(score.points).toBe(6);
+    expect(score.explanation).toContain("doble poeng");
   });
 
   it("riktig utfall gir 1 poeng", () => {
@@ -135,6 +173,15 @@ describe("poeng", () => {
 
   it("feil tips gir 0 poeng", () => {
     expect(scorePrediction({ homeScore: 1, awayScore: 1 }, { homeScore: 2, awayScore: 1 }).points).toBe(0);
+  });
+
+  it("feil tips forblir 0 poeng i en dobbeltkamp", () => {
+    expect(
+      scorePrediction(
+        { homeScore: 1, awayScore: 1 },
+        { homeScore: 2, awayScore: 1, isDoublePointsMatch: true }
+      ).points
+    ).toBe(0);
   });
 
   it("uavgjort 0-0-tips mot 1-1-resultat med riktig lag videre gir 1 + 2 = 3 poeng", () => {
@@ -171,6 +218,20 @@ describe("poeng", () => {
         { homeScore: 2, awayScore: 1, advancingTeam: "Tyskland" }
       ).points
     ).toBe(5);
+  });
+
+  it("dobler både resultat og lag-videre-poeng i utslagskamp", () => {
+    expect(
+      scorePrediction(
+        { homeScore: 2, awayScore: 1, advancingTeam: "Tyskland" },
+        {
+          homeScore: 2,
+          awayScore: 1,
+          advancingTeam: "Tyskland",
+          isDoublePointsMatch: true
+        }
+      ).points
+    ).toBe(10);
   });
 
   it("uavgjort etter 90 min med riktig lag videre på straffer gir 3 + 2 = 5 poeng", () => {

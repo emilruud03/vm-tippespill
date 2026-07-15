@@ -2,7 +2,12 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { deriveOutcome } from "@/lib/rules";
+import {
+  deriveOutcome,
+  isNorwayFollowTeamMatch,
+  isNorwayMatch,
+  scorePrediction
+} from "@/lib/rules";
 import { createServiceRoleClient } from "@/lib/supabase/admin";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { requireAdminProfile, requireProfile } from "@/lib/data";
@@ -312,8 +317,11 @@ async function recalculateScoresManually(): Promise<string | null> {
     return clearBonusScores.error.message;
   }
 
-  const [{ data: matches, error: matchesError }, { data: predictions, error: predictionsError }] =
-    await Promise.all([
+  const [
+    { data: matches, error: matchesError },
+    { data: predictions, error: predictionsError },
+    { data: participants, error: participantsError }
+  ] = await Promise.all([
       supabase
         .from("matches")
         .select("id,home_team,away_team,home_score,away_score,advancing_team,status")
@@ -324,7 +332,10 @@ async function recalculateScoresManually(): Promise<string | null> {
         .from("predictions")
         .select(
           "id,user_id,match_id,predicted_home_score,predicted_away_score,predicted_outcome,predicted_advancing_team"
-        )
+        ),
+      supabase
+        .from("participants")
+        .select("user_id,followed_team,champion_prediction,norway_stage_prediction")
     ]);
 
   if (matchesError) {
@@ -335,7 +346,14 @@ async function recalculateScoresManually(): Promise<string | null> {
     return predictionsError.message;
   }
 
+  if (participantsError) {
+    return participantsError.message;
+  }
+
   const matchById = new Map((matches ?? []).map((match) => [match.id, match]));
+  const participantByUserId = new Map(
+    (participants ?? []).map((participant) => [participant.user_id, participant])
+  );
   const predictionScoreRows: Record<string, unknown>[] = [];
 
   for (const prediction of predictions ?? []) {
@@ -345,41 +363,33 @@ async function recalculateScoresManually(): Promise<string | null> {
       continue;
     }
 
-    const isExactScore =
-      prediction.predicted_home_score === match.home_score &&
-      prediction.predicted_away_score === match.away_score;
-    const isNorwayMatch =
-      match.home_team.toLowerCase() === "norge" || match.away_team.toLowerCase() === "norge";
-    const actualOutcome = deriveOutcome(match.home_score ?? 0, match.away_score ?? 0);
-    const isCorrectOutcome = prediction.predicted_outcome === actualOutcome;
-    const resultPoints = isExactScore ? 3 : isCorrectOutcome ? 1 : 0;
-    const resultExplanation = isExactScore
-      ? "Eksakt resultat"
-      : isCorrectOutcome
-        ? "Riktig utfall"
-        : "Feil resultat";
-
-    let points = resultPoints;
-    let explanation = isExactScore ? "Eksakt resultat" : isCorrectOutcome ? "Riktig utfall" : "Feil tips";
-
-    if (match.advancing_team) {
-      const hasCorrectAdvancingTeam =
-        prediction.predicted_advancing_team != null &&
-        prediction.predicted_advancing_team.toLowerCase() === match.advancing_team.toLowerCase();
-
-      points = resultPoints + (hasCorrectAdvancingTeam ? 2 : 0);
-      explanation = `${resultExplanation}, ${hasCorrectAdvancingTeam ? "riktig lag videre" : "feil lag videre"}`;
-    }
+    const participant = participantByUserId.get(prediction.user_id);
+    const matchTeams = { homeTeam: match.home_team, awayTeam: match.away_team };
+    const score = scorePrediction(
+      {
+        homeScore: prediction.predicted_home_score,
+        awayScore: prediction.predicted_away_score,
+        advancingTeam: prediction.predicted_advancing_team
+      },
+      {
+        homeScore: match.home_score ?? 0,
+        awayScore: match.away_score ?? 0,
+        advancingTeam: match.advancing_team,
+        isDoublePointsMatch:
+          participant != null &&
+          isNorwayFollowTeamMatch(matchTeams, participant.followed_team)
+      }
+    );
 
     predictionScoreRows.push({
       prediction_id: prediction.id,
       user_id: prediction.user_id,
       match_id: prediction.match_id,
-      points,
-      is_exact_score: isExactScore,
-      is_correct_outcome: isCorrectOutcome,
-      is_norway_match: isNorwayMatch,
-      explanation
+      points: score.points,
+      is_exact_score: score.isExactScore,
+      is_correct_outcome: score.isCorrectOutcome,
+      is_norway_match: isNorwayMatch(matchTeams),
+      explanation: score.explanation
     });
   }
 
@@ -393,15 +403,11 @@ async function recalculateScoresManually(): Promise<string | null> {
     }
   }
 
-  const [{ data: participants, error: participantsError }, { data: settingsRows, error: settingsError }] =
-    await Promise.all([
-      supabase.from("participants").select("user_id,champion_prediction,norway_stage_prediction"),
-      supabase.from("settings").select("actual_norway_stage,actual_champion_team").order("updated_at", { ascending: false }).limit(1)
-    ]);
-
-  if (participantsError) {
-    return participantsError.message;
-  }
+  const { data: settingsRows, error: settingsError } = await supabase
+    .from("settings")
+    .select("actual_norway_stage,actual_champion_team")
+    .order("updated_at", { ascending: false })
+    .limit(1);
 
   if (settingsError) {
     return settingsError.message;

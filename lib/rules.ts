@@ -31,6 +31,7 @@ export type RulesActualResult = {
   awayScore: number;
   advancingTeam?: string | null;
   isNorwayMatch?: boolean;
+  isDoublePointsMatch?: boolean;
 };
 
 export type ScoreResult = {
@@ -71,6 +72,20 @@ export function deriveOutcome(homeScore: number, awayScore: number): PredictionO
 
 export function isNorwayMatch(match: Pick<RulesMatch, "homeTeam" | "awayTeam">) {
   return normalizeTeam(match.homeTeam) === "norge" || normalizeTeam(match.awayTeam) === "norge";
+}
+
+export function isNorwayFollowTeamMatch(
+  match: Pick<RulesMatch, "homeTeam" | "awayTeam">,
+  followedTeam: string
+) {
+  const homeTeam = normalizeTeam(match.homeTeam);
+  const awayTeam = normalizeTeam(match.awayTeam);
+  const normalizedFollowedTeam = normalizeTeam(followedTeam);
+
+  return (
+    (homeTeam === "norge" && awayTeam === normalizedFollowedTeam) ||
+    (awayTeam === "norge" && homeTeam === normalizedFollowedTeam)
+  );
 }
 
 export function automaticMatchLinks(match: RulesMatch, participants: RulesParticipant[]) {
@@ -146,6 +161,11 @@ export function scorePrediction(
     deriveOutcome(prediction.homeScore, prediction.awayScore) ===
     deriveOutcome(actual.homeScore, actual.awayScore);
 
+  const multiplier = actual.isDoublePointsMatch ? 2 : 1;
+  const doublePointsExplanation = actual.isDoublePointsMatch
+    ? ", doble poeng (Norge mot følgelag)"
+    : "";
+
   if (actual.advancingTeam) {
     const resultPoints = isExactScore ? 3 : isCorrectOutcome ? 1 : 0;
     const correctAdvancingTeam =
@@ -161,28 +181,28 @@ export function scorePrediction(
     const advanceExplanation = correctAdvancingTeam ? "riktig lag videre" : "feil lag videre";
 
     return {
-      points: resultPoints + advancePoints,
+      points: (resultPoints + advancePoints) * multiplier,
       isExactScore,
       isCorrectOutcome,
-      explanation: `${resultExplanation}, ${advanceExplanation}`
+      explanation: `${resultExplanation}, ${advanceExplanation}${doublePointsExplanation}`
     };
   }
 
   if (isExactScore) {
     return {
-      points: 3,
+      points: 3 * multiplier,
       isExactScore: true,
       isCorrectOutcome: true,
-      explanation: "Eksakt resultat"
+      explanation: `Eksakt resultat${doublePointsExplanation}`
     };
   }
 
   if (isCorrectOutcome) {
     return {
-      points: 1,
+      points: 1 * multiplier,
       isExactScore: false,
       isCorrectOutcome: true,
-      explanation: "Riktig utfall"
+      explanation: `Riktig utfall${doublePointsExplanation}`
     };
   }
 
@@ -190,7 +210,7 @@ export function scorePrediction(
     points: 0,
     isExactScore: false,
     isCorrectOutcome: false,
-    explanation: "Feil tips"
+    explanation: `Feil tips${doublePointsExplanation}`
   };
 }
 
