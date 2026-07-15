@@ -3,6 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import { seedUsers } from "../lib/seed-data";
 import { matchesData } from "../lib/matches-data";
 import { predictionsData } from "../lib/predictions-data";
+import { isNorwayFollowTeamMatch, isNorwayMatch, scorePrediction } from "../lib/rules";
 import { execSync } from "child_process";
 import * as fs from "fs";
 import * as path from "path";
@@ -322,53 +323,51 @@ async function main() {
       throw predictionsError;
     }
 
+    const { data: participants, error: participantsError } = await supabase
+      .from("participants")
+      .select("user_id,followed_team");
+
+    if (participantsError) {
+      throw participantsError;
+    }
+
     // Calculate and insert scores for each prediction
     const scoresToInsert: any[] = [];
+    const participantByUserId = new Map(
+      (participants || []).map((participant) => [participant.user_id, participant])
+    );
     
     for (const prediction of allPredictions || []) {
       const match = (finishedMatches || []).find(m => m.id === prediction.match_id);
       if (!match) continue;
 
-      const exactScore = 
-        prediction.predicted_home_score === match.home_score &&
-        prediction.predicted_away_score === match.away_score;
-      
-      const predictedOutcome = 
-        prediction.predicted_home_score > prediction.predicted_away_score ? 'H' :
-        prediction.predicted_home_score < prediction.predicted_away_score ? 'B' : 'U';
-      
-      const actualOutcome =
-        match.home_score > match.away_score ? 'H' :
-        match.home_score < match.away_score ? 'B' : 'U';
-
-      const correctOutcome = predictedOutcome === actualOutcome;
-      
-      const isNorwayMatch = match.home_team.toLowerCase() === 'norge' || match.away_team.toLowerCase() === 'norge';
-      
-      const resultPoints = exactScore ? 3 : correctOutcome ? 1 : 0;
-      const resultExplanation = exactScore ? 'Eksakt resultat' : correctOutcome ? 'Riktig utfall' : 'Feil resultat';
-
-      let points = resultPoints;
-      let explanation = exactScore ? 'Eksakt resultat' : correctOutcome ? 'Riktig utfall' : 'Feil tips';
-
-      if (match.advancing_team) {
-        const correctAdvancingTeam =
-          prediction.predicted_advancing_team != null &&
-          prediction.predicted_advancing_team.toLowerCase() === match.advancing_team.toLowerCase();
-
-        points = resultPoints + (correctAdvancingTeam ? 2 : 0);
-        explanation = `${resultExplanation}, ${correctAdvancingTeam ? 'riktig lag videre' : 'feil lag videre'}`;
-      }
+      const participant = participantByUserId.get(prediction.user_id);
+      const matchTeams = { homeTeam: match.home_team, awayTeam: match.away_team };
+      const score = scorePrediction(
+        {
+          homeScore: prediction.predicted_home_score,
+          awayScore: prediction.predicted_away_score,
+          advancingTeam: prediction.predicted_advancing_team
+        },
+        {
+          homeScore: match.home_score,
+          awayScore: match.away_score,
+          advancingTeam: match.advancing_team,
+          isDoublePointsMatch:
+            participant != null &&
+            isNorwayFollowTeamMatch(matchTeams, participant.followed_team)
+        }
+      );
 
       scoresToInsert.push({
         prediction_id: prediction.id,
         user_id: prediction.user_id,
         match_id: prediction.match_id,
-        points,
-        is_exact_score: exactScore,
-        is_correct_outcome: correctOutcome,
-        is_norway_match: isNorwayMatch,
-        explanation
+        points: score.points,
+        is_exact_score: score.isExactScore,
+        is_correct_outcome: score.isCorrectOutcome,
+        is_norway_match: isNorwayMatch(matchTeams),
+        explanation: score.explanation
       });
     }
 
